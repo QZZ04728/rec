@@ -44,6 +44,8 @@ lsof -nP -iTCP:9092 -sTCP:LISTEN
 lsof -nP -iTCP:8081 -sTCP:LISTEN
 lsof -nP -iTCP:8000 -sTCP:LISTEN
 lsof -nP -iTCP:3306 -sTCP:LISTEN
+
+netstat -aon | findstr "8080"
 ```
 
 无输出通常表示对应端口没有监听进程。
@@ -70,8 +72,6 @@ docker compose logs -f mysql-init
 docker compose up -d --no-deps kafka
 # 查看日志
 docker compose logs --tail 60 kafka
-
-docker inspect --format '{{.State.Status}} {{.State.Health.Status}}' "$(docker compose ps -a -q kafka)"
 ```
 
 等待输出 `running healthy`。如果还显示 `starting`，稍后重新执行最后一条检查命令。
@@ -81,13 +81,18 @@ docker inspect --format '{{.State.Status}} {{.State.Health.Status}}' "$(docker c
 ```bash
 docker compose up -d --no-deps kafka-init
 docker compose logs -f kafka-init
-docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$(docker compose ps -a -q kafka-init)"
 ```
 
 确认 `exited 0`，再查看 Topic：
 
 ```bash
+# 不进入容器执行命令
 docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe --topic rec-events
+
+# 进入容器
+docker compose exec  kafka /bin/bash 
+# 执行命令
+/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe --topic rec-events
 ```
 
 默认 Topic 是 `rec-events`，3 个分区、副本数 1。初始化命令使用 `--if-not-exists`，已有 Topic 时不会重复创建。容器内部使用 `kafka:9092` 通信。
@@ -96,17 +101,13 @@ docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server k
 
 Flink 镜像统一使用 Flink/PyFlink 1.18.1、Kafka SQL Connector 3.1.0-1.18、JDBC Connector 3.1.2-1.18。ARM64 安装 `pemja` 时需要源码编译，Dockerfile 从 Java 8 JDK 镜像复制完整 JDK，并安装 C 编译器和 Python 开发头文件。不要只修改 PyFlink 版本而保留 1.20 的连接器。
 
-若此前构建遇到 `Include folder ... /include ... doesn't exist`，更新 Dockerfile 后先单独构建：
-
-```bash
-docker compose build jobmanager
-```
-
 该步骤只构建镜像，不启动服务。镜像安装阶段会执行 `pip check` 和 PyFlink UDF 导入检查。app 构建日志中的 `CANCELED` 可能是其他并行镜像失败导致，不一定是应用自身安装错误。
 
 ```bash
 docker compose up -d --no-deps --build jobmanager
 docker compose logs --tail 60 jobmanager
+docker ps
+http://localhost:8081
 docker compose exec -T jobmanager curl -fsS --max-time 5 http://localhost:8081/overview
 ```
 
@@ -118,6 +119,8 @@ REST 接口返回 JSON 后继续。此时还未启动 TaskManager，`taskmanager
 
 ```bash
 docker compose up -d --no-deps --build taskmanager
+# 停止某个服务
+docker compose down taskmanager
 docker compose logs --tail 60 taskmanager
 docker compose exec -T jobmanager curl -fsS --max-time 5 http://localhost:8081/overview
 ```
@@ -129,11 +132,65 @@ docker compose exec -T jobmanager curl -fsS --max-time 5 http://localhost:8081/o
 
 注册尚未完成时，稍后重复检查；不要只凭容器显示 Running 就提交作业。若已有推荐作业占用 slot，先按下一节检查，避免重复提交。
 
-## 8. 提交 Flink 推荐作业
+## 8. 启动应用
+
+```bash
+docker compose up -d --no-deps --build app
+docker compose logs --tail 80 app
+```
+
+健康接口返回 `status: ok`、`mode: production` 后，打开：
+
+- 应用：[http://127.0.0.1:8000](http://127.0.0.1:8000)
+- API 文档：[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+
+首次使用注册账号，再进行播放、点赞、收藏等交互。应用健康接口仅表示应用可用，完整实时链路还需通过上一节的作业与 checkpoint 检查。
+
+## 9、在kafka中查看事件数据
+
+```shell
+docker compose exec  kafka /bin/bash 
+
+/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server 127.0.0.1:9092 --from-beginning --topic rec-events
+```
+
+## 9 提交 Flink 推荐作业
+
+在flink验证数据读取
+
+```sql
+# 进入flink容器内
+docker compose exec  jobmanager /bin/bash 
+# 进入sql命令行
+/opt/flink/bin/sql-client.sh
+# 创建表
+CREATE TABLE kafka_events (
+    event_id STRING, 
+    user_id STRING, 
+    item_id STRING, 
+    action STRING, 
+    ts_ms BIGINT,
+    event_time AS TO_TIMESTAMP_LTZ(ts_ms, 3),
+    proc_time AS PROCTIME(),
+    WATERMARK FOR event_time AS event_time - INTERVAL '5' SECOND
+) WITH (
+  'connector' = 'kafka', 
+  'topic' = 'rec-events',
+  'properties.bootstrap.servers' = 'kafka:9092',
+  'properties.group.id' = 'yingke-realtime-v1',
+  'scan.startup.mode' = 'earliest-offset', 
+  'format' = 'json',
+  'json.fail-on-missing-field' = 'true', 
+  'json.ignore-parse-errors' = 'false'
+);
+SET 'sql-client.execution.result-mode' = 'tableau';
+select * from kafka_events;
+```
 
 先检查是否已有同名作业：
 
 ```bash
+
 docker compose exec -T jobmanager curl -fsS --max-time 5 http://localhost:8081/jobs/overview
 ```
 
@@ -144,7 +201,6 @@ docker compose exec -T jobmanager curl -fsS --max-time 5 http://localhost:8081/j
 ```bash
 docker compose up -d --no-deps --build flink-submit
 docker compose logs -f flink-submit
-docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$(docker compose ps -a -q flink-submit)"
 ```
 
 提交容器应为 `exited 0`，但这仅表示提交过程成功，还需要检查作业：
@@ -164,30 +220,6 @@ docker compose exec -T jobmanager curl -fsS --max-time 5 http://localhost:8081/j
 SQL 通过一个 Statement Set 向 `stream_events`、`stream_user_item_features`、`stream_item_hotness` 写入结果。窗口热度依赖 watermark 推进，不会在刚提交后立即出现。
 
 已有状态需要恢复时，不要用全新提交代替 checkpoint/savepoint 恢复，也不要删除 Kafka 数据或特征表。本节仅用于首次提交；恢复操作参考 README 的实时作业说明。
-
-## 9. 启动应用
-
-```bash
-docker compose up -d --no-deps --build app
-docker compose logs --tail 80 app
-docker compose exec -T app python -c 'import urllib.request; print(urllib.request.urlopen("http://localhost:8000/api/health", timeout=5).read().decode())'
-```
-
-健康接口返回 `status: ok`、`mode: production` 后，打开：
-
-- 应用：[http://127.0.0.1:8000](http://127.0.0.1:8000)
-- API 文档：[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-
-首次使用注册账号，再进行播放、点赞、收藏等交互。应用健康接口仅表示应用可用，完整实时链路还需通过上一节的作业与 checkpoint 检查。
-
-当前 Compose 没有向 app 显式传入容器 Flink 的地址和作业 ID。若要让应用控制台探测本次容器作业，需要在 `compose.yaml` 的 `app.environment` 下补充以下两项，再重新执行本节启动命令：
-
-```yaml
-      FLINK_REST_URL: http://jobmanager:8081
-      FLINK_JOB_ID: 这里填写第8步记录的实际jid
-```
-
-这两项用于监控定位，不要填写宿主机 `master` 集群的作业 ID。修改后可先执行 `docker compose config --quiet` 验证配置。
 
 ## 10. 查看全局状态与排错
 

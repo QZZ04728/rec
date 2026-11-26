@@ -98,8 +98,8 @@ services:
     environment:
       FLINK_PROPERTIES: |
         jobmanager.rpc.address: jobmanager
-        taskmanager.numberOfTaskSlots: 4
-        taskmanager.memory.process.size: 2048m
+        taskmanager.numberOfTaskSlots: 16
+        taskmanager.memory.process.size: 4096m
         python.executable: python3
         state.backend: hashmap
         state.checkpoints.dir: file:///opt/flink/checkpoints

@@ -10,7 +10,11 @@ CREATE FUNCTION behavior_weight AS 'udfs.behavior_weight' LANGUAGE PYTHON;
 CREATE FUNCTION time_decay AS 'udfs.time_decay' LANGUAGE PYTHON;
 
 CREATE TABLE kafka_events (
-    event_id STRING, user_id STRING, item_id STRING, action STRING, ts_ms BIGINT,
+    event_id STRING, u
+    ser_id STRING,
+    item_id STRING,
+    action STRING,
+    ts_ms BIGINT,
     event_time AS TO_TIMESTAMP_LTZ(ts_ms, 3),
     proc_time AS PROCTIME(),
     WATERMARK FOR event_time AS event_time - INTERVAL '5' SECOND
