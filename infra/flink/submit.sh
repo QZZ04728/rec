@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# 容器内先等待 Worker 注册且存在可用 slot，再渲染含 JDBC 凭据的临时 SQL。
+# SQL Client 只负责提交，不代表提交后作业一定持续健康，需检查作业与 checkpoint。
 : "${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}"
 export MYSQL_HOST="${MYSQL_HOST:-host.docker.internal}"
 export MYSQL_PORT="${MYSQL_PORT:-3306}"
