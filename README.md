@@ -53,7 +53,7 @@ checkpoint 配置按文档写入 `flink-conf.yaml`：10 秒间隔、`EXACTLY_ONC
 .venv/bin/python -m scripts.stream submit --restore file:///absolute/path/to/savepoint
 ```
 
-恢复前 SQL Client 会先执行 `SET 'execution.savepoint.path' = '...'`，再执行 Statement Set。禁止清空 Kafka topic 或特征表来替代恢复。新机器/多机部署时，需要所有 worker 可访问的共享 checkpoint 目录；当前本地文件路径只适用于这一台集群主机。Docker 方案仍为独立的 1.20 环境，不能直接与本机 1.18 的 checkpoint/运行作业混用。
+恢复前 SQL Client 会先执行 `SET 'execution.savepoint.path' = '...'`，再执行 Statement Set。禁止清空 Kafka topic 或特征表来替代恢复。新机器/多机部署时，需要所有 worker 可访问的共享 checkpoint 目录；当前本地文件路径只适用于这一台集群主机。Docker 方案使用 Flink/PyFlink 1.18.1，与本机集群独立；恢复仍需确认状态文件可访问、连接器与作业配置兼容，不能直接混用本机运行作业。
 
 推荐控制台现在实际探测 Kafka topic、指定 Flink 作业和最近 checkpoint（5 秒缓存），显示连接失败、运行异常或 checkpoint 过期；不再仅以“已配置”代表健康。
 

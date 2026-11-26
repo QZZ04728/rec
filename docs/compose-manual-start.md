@@ -94,6 +94,16 @@ docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server k
 
 ## 6. 启动 Flink JobManager
 
+Flink 镜像统一使用 Flink/PyFlink 1.18.1、Kafka SQL Connector 3.1.0-1.18、JDBC Connector 3.1.2-1.18。ARM64 安装 `pemja` 时需要源码编译，Dockerfile 从 Java 8 JDK 镜像复制完整 JDK，并安装 C 编译器和 Python 开发头文件。不要只修改 PyFlink 版本而保留 1.20 的连接器。
+
+若此前构建遇到 `Include folder ... /include ... doesn't exist`，更新 Dockerfile 后先单独构建：
+
+```bash
+docker compose build jobmanager
+```
+
+该步骤只构建镜像，不启动服务。镜像安装阶段会执行 `pip check` 和 PyFlink UDF 导入检查。app 构建日志中的 `CANCELED` 可能是其他并行镜像失败导致，不一定是应用自身安装错误。
+
 ```bash
 docker compose up -d --no-deps --build jobmanager
 docker compose logs --tail 60 jobmanager
