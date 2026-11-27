@@ -195,7 +195,10 @@ def algorithms(user: dict = Depends(current_user)):
             'note': 'ALS、FM 和双塔神经网络已接入离线训练；启用模型后可在线推荐，其余深度架构尚未实现。'}
 
 @app.get('/api/recommendations')
-def recommendations(user: dict = Depends(current_user), user_id: Optional[str] = Query(None, pattern=r'^[a-zA-Z0-9_-]{1,64}$'), algorithm: str = 'hybrid', limit: int = Query(12, ge=1, le=24)):
+def recommendations(user: dict = Depends(current_user),
+                    user_id: Optional[str] = Query(None, pattern=r'^[a-zA-Z0-9_-]{1,64}$'),
+                    algorithm: str = 'hybrid',
+                    limit: int = Query(12, ge=1, le=24)):
     # 推荐入口：读取最近分析样本和完整观看历史，再按算法类型分派。
     # 传统算法现场评分；ALS/FM/双塔只加载启用模型。分数为相对排序值，不是点击率。
     if user_id is not None:
