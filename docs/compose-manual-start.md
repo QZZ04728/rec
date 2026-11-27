@@ -190,7 +190,6 @@ select * from kafka_events;
 先检查是否已有同名作业：
 
 ```bash
-
 docker compose exec -T jobmanager curl -fsS --max-time 5 http://localhost:8081/jobs/overview
 ```
 
@@ -199,6 +198,7 @@ docker compose exec -T jobmanager curl -fsS --max-time 5 http://localhost:8081/j
 首次启动、没有该作业时执行：
 
 ```bash
+# 提交任务
 docker compose up -d --no-deps --build flink-submit
 docker compose logs -f flink-submit
 ```
