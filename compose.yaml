@@ -176,7 +176,7 @@ services:
   mysql-init:
     build: .
     environment:
-      MYSQL_HOST: ${mysql:-host.docker.internal}
+      MYSQL_HOST: ${MYSQL_DOCKER_HOST:-host.docker.internal}
       MYSQL_PORT: ${MYSQL_PORT:-3306}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-yingke}
       MYSQL_USER: ${MYSQL_USER:-root}
