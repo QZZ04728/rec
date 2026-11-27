@@ -155,7 +155,7 @@ services:
     - app-runtime:/app/runtime
     - ./runtime/media:/app/runtime/media:ro
     ports:
-    - 127.0.0.1:8000:8000
+    - 8000:8000
     environment:
       REC_MODE: production
       AUTH_TOKEN_TTL_DAYS: ${AUTH_TOKEN_TTL_DAYS:-30}
